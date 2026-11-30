@@ -29,9 +29,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, totalScans }) => {
       ],
     },
     api: {
-      title: 'Scanner API Specification',
+      title: 'Scanner Architecture Specification',
       body: [
-        'Endpoint: POST /api/scan — accepts JSON payload { messageText, channel, sender, subject, imageBase64, imageMimeType }.',
+        'Static Client-Side Execution: SafeMsg AI runs directly in the browser as a static SPA compatible with GitHub Pages and invokes the Gemini API via @google/genai (gemini-4-hydrogen) using import.meta.env.VITE_GEMINI_API_KEY.',
         'Returns structured JSON containing riskScore (0–100), riskLevel (LOW | MEDIUM | HIGH), threatVector, flaggedElements, heuristicSynthesis, defensiveProtocol, and extractedUrls.',
       ],
     },

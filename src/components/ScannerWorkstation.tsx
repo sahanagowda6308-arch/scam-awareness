@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_PAYLOADS } from '../data/safemsgData';
+import { scanMessageWithGemini } from '../services/geminiScanner';
 import { SamplePayload, ScanVerdict } from '../types/safemsg';
 
 interface ScannerWorkstationProps {
@@ -112,23 +113,14 @@ export const ScannerWorkstation: React.FC<ScannerWorkstationProps> = ({
     const startTime = performance.now();
 
     try {
-      const response = await fetch('/api/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messageText: trimmed,
-          channel,
-          sender: sender.trim(),
-          subject: subject.trim(),
-          imageBase64: screenshotBase64 || '',
-          imageMimeType: screenshotMime,
-        }),
+      const data = await scanMessageWithGemini({
+        messageText: trimmed,
+        channel,
+        sender: sender.trim(),
+        subject: subject.trim(),
+        imageBase64: screenshotBase64 || '',
+        imageMimeType: screenshotMime,
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || `Scan request failed (${response.status})`);
-      }
 
       const elapsed = Math.round(performance.now() - startTime);
       const randomCode = Math.floor(10000 + Math.random() * 89999);

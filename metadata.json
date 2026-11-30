@@ -2,5 +2,5 @@
   "name": "SafeMsg AI",
   "description": "Real-time AI threat detection and phishing analysis dashboard for SMS, emails, and chat messages.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

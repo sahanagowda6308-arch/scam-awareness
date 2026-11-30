@@ -57,9 +57,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             03. Ephemeral Inspection Model
           </h2>
           <p className="text-sm text-on-surface-variant leading-relaxed">
-            Payloads are evaluated on demand through a server-side endpoint without
-            exposing credentials, while audit history stays locally controlled in your
-            browser.
+            Payloads are evaluated directly on demand from your browser with zero
+            database storage, while audit history stays locally controlled in browser
+            storage.
           </p>
         </div>
       </div>
