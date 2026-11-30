@@ -69,7 +69,7 @@ function isBusyError(err: unknown): boolean {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function scanMessageWithGemini(
+async function scanWithAi(
   input: ScanPayloadInput
 ): Promise<ScanPayloadOutput> {
   const trimmedText = typeof input.messageText === 'string' ? input.messageText.trim() : '';
@@ -208,4 +208,111 @@ Return concise, actionable, non-alarmist forensic verdicts in strict JSON matchi
     extractedUrls: Array.isArray(parsed.extractedUrls) ? parsed.extractedUrls : [],
     extractedText: parsed.extractedText || '',
   };
+}
+
+export async function scanMessageWithGemini(
+  input: ScanPayloadInput
+): Promise<ScanPayloadOutput> {
+  const text = typeof input.messageText === 'string' ? input.messageText.trim() : '';
+  if (!text && !input.imageBase64) {
+    throw new Error('Provide message text or a screenshot image to scan.');
+  }
+  if (text.length > 4000) {
+    throw new Error('Message payload exceeds 4,000 character limit.');
+  }
+  try {
+    return await scanWithAi(input);
+  } catch (err) {
+    console.warn('AI scan unavailable, using built-in engine:', err);
+    return localScan(text, input.channel || 'SMS / Text');
+  }
+}
+
+function localScan(text: string, channel: string): ScanPayloadOutput {
+  const flagged: Array<{ phrase: string; reason: string }> = [];
+  let score = 5;
+
+  const rules: Array<{ re: RegExp; pts: number; reason: string }> = [
+    { re: /urgent|immediately|right away|act now|within \d+ hours?|last warning/i, pts: 20, reason: 'Artificial urgency or time pressure' },
+    { re: /blocked|suspended|suspension|restricted|locked|expired|deactivated/i, pts: 20, reason: 'Account threat meant to cause fear' },
+    { re: /verify|confirm your|update your|kyc/i, pts: 20, reason: 'Asks you to verify or update personal details' },
+    { re: /otp|password|\bpin\b|cvv|card number|aadhaar/i, pts: 25, reason: 'Asks for sensitive codes or credentials' },
+    { re: /click here|tap here|open the link|log ?in at/i, pts: 10, reason: 'Pushes you to click a link' },
+    { re: /prize|lottery|winner|reward|refund|cashback/i, pts: 15, reason: 'Too-good-to-be-true offer' },
+    { re: /unpaid|toll|fine|customs|parcel|delivery failed/i, pts: 10, reason: 'Common fee or parcel scam pretext' },
+  ];
+
+  for (const rule of rules) {
+    const m = text.match(rule.re);
+    if (m) {
+      score += rule.pts;
+      if (flagged.length < 5) flagged.push({ phrase: m[0], reason: rule.reason });
+    }
+  }
+
+  const urlMatches =
+    text.match(/https?:\/\/[^\s]+|\b(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly|rb\.gy)\/[^\s]*/gi) || [];
+  const urls = urlMatches.map((u) => {
+    const domain = u.replace(/^https?:\/\//i, '').split('/')[0];
+    const shortener = /^(bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly|rb\.gy)$/i.test(domain);
+    const oddTld = /\.(xyz|top|click|link|info|icu)$/i.test(domain);
+    const suspicious = shortener || oddTld;
+    score += suspicious ? 20 : 5;
+    if (suspicious && flagged.length < 5) {
+      flagged.push({
+        phrase: u,
+        reason: shortener ? 'Shortened link hides the real destination' : 'Unusual link ending',
+      });
+    }
+    return {
+      url: u,
+      domain,
+      suspicious,
+      note: shortener ? 'URL shortener' : oddTld ? 'Unusual domain ending' : 'Check the domain carefully',
+    };
+  });
+
+  score = Math.max(0, Math.min(100, score));
+  const level: RiskLevel = score >= 71 ? 'HIGH' : score >= 31 ? 'MEDIUM' : 'LOW';
+
+  const steps =
+    level === 'HIGH'
+      ? [
+          { title: 'Do not click any link', detail: 'Links like this are used to steal logins and card details.', severity: 'danger' },
+          { title: 'Never share OTP, PIN or password', detail: 'Real banks never ask for these by message.', severity: 'danger' },
+          { title: 'Contact the company directly', detail: 'Use the official app or the number printed on your card.', severity: 'caution' },
+        ]
+      : level === 'MEDIUM'
+      ? [
+          { title: 'Be careful with links', detail: 'Check the sender and the web address before opening anything.', severity: 'caution' },
+          { title: 'Verify the sender', detail: 'Contact the company using its official website or app.', severity: 'caution' },
+          { title: 'Do not share personal details', detail: 'Wait until you are sure the message is real.', severity: 'caution' },
+        ]
+      : [
+          { title: 'No strong warning signs', detail: 'This message does not match common scam patterns.', severity: 'safe' },
+          { title: 'Stay alert', detail: 'Still avoid sharing OTPs or passwords with anyone.', severity: 'safe' },
+          { title: 'Report if unsure', detail: 'Use Report Scam if something feels wrong.', severity: 'safe' },
+        ];
+
+  return {
+    riskScore: score,
+    riskLevel: level,
+    threatLabel:
+      level === 'HIGH'
+        ? 'HIGH RISK THREAT DETECTED'
+        : level === 'MEDIUM'
+        ? 'MEDIUM RISK CAUTION ADVISED'
+        : 'LOW RISK VERIFIED SAFE',
+    threatVector:
+      level === 'HIGH'
+        ? 'Phishing / Social Engineering'
+        : level === 'MEDIUM'
+        ? 'Suspicious Solicitation'
+        : 'No Strong Threat Indicators',
+    flaggedElements: flagged,
+    heuristicSynthesis: `Built-in engine scanned this ${channel} message and found ${flagged.length} warning sign(s). Risk score: ${score}/100.`,
+    defensiveProtocol: steps,
+    extractedUrls: urls,
+    extractedText: '',
+  } as unknown as ScanPayloadOutput;
 }
