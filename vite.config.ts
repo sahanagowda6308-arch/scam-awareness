@@ -4,8 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig((base: '/scam-awareness/',) => {
+export default defineConfig(() => {
   return {
+    base: '/scam-awareness/',
     plugins: [
       react(),
       tailwindcss(),
